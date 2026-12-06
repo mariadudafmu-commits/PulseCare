@@ -129,11 +129,22 @@ class InsightsTab extends StatelessWidget {
                           label: 'Sono Médio',
                         ),
                       ),
-                      const SizedBox(width: 8),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
                       Expanded(
                         child: _KpiBox(
                           value: summary.avgStress.toStringAsFixed(1),
                           label: 'Estresse Médio',
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _KpiBox(
+                          value: summary.avgAnxiety.toStringAsFixed(1),
+                          label: 'Ansiedade Média',
                         ),
                       ),
                     ],
@@ -281,7 +292,11 @@ class InsightsTab extends StatelessWidget {
                                   if (rec.category ==
                                           RecommendationCategory.breathing ||
                                       rec.category ==
-                                          RecommendationCategory.pause) ...[
+                                          RecommendationCategory.pause ||
+                                      rec.category ==
+                                          RecommendationCategory.reflection ||
+                                      rec.category ==
+                                          RecommendationCategory.support) ...[
                                     const SizedBox(height: 4),
                                     TextButton(
                                       onPressed: onOpenSelfCare,

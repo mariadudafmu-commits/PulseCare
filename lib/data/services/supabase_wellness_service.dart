@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/config/app_config.dart';
+import '../../core/utils/error_translator.dart';
 import '../../domain/models/ai_insight.dart';
 import '../../domain/models/check_in.dart';
 
@@ -17,16 +19,36 @@ class SupabaseWellnessService {
     await _client.auth.signInWithPassword(email: email, password: password);
   }
 
-  Future<void> signUp({
+  Future<AuthResponse> signUp({
     required String email,
     required String password,
     required String displayName,
   }) async {
-    await _client.auth.signUp(
+    return _client.auth.signUp(
       email: email,
       password: password,
       data: {'display_name': displayName},
+      emailRedirectTo: AppConfig.authRedirectUrl,
     );
+  }
+
+  Future<void> resetPassword({required String email}) async {
+    await _client.auth.resetPasswordForEmail(
+      email,
+      redirectTo: AppConfig.authRedirectUrl,
+    );
+  }
+
+  Future<void> resendSignupConfirmation({required String email}) async {
+    await _client.auth.resend(
+      type: OtpType.signup,
+      email: email,
+      emailRedirectTo: AppConfig.authRedirectUrl,
+    );
+  }
+
+  Future<void> updatePassword(String newPassword) async {
+    await _client.auth.updateUser(UserAttributes(password: newPassword));
   }
 
   Future<void> signOut() => _client.auth.signOut();
@@ -53,12 +75,16 @@ class SupabaseWellnessService {
     required double sleepHours,
     required SleepQuality sleepQuality,
     required int stressLevel,
+    int anxietyLevel = 4,
+    bool sleepLogged = true,
     String? note,
     List<String> tags = const <String>[],
   }) async {
     final user = currentUser;
     if (user == null) {
-      throw StateError('Usuário precisa estar autenticado no Supabase.');
+      throw const UserFacingException(
+        'Sua sessão expirou. Entre novamente para salvar seu check-in.',
+      );
     }
 
     final draft = CheckIn(
@@ -67,6 +93,8 @@ class SupabaseWellnessService {
       sleepHours: sleepHours,
       sleepQuality: sleepQuality,
       stressLevel: stressLevel,
+      anxietyLevel: anxietyLevel,
+      sleepLogged: sleepLogged,
       note: note,
       tags: tags,
       createdAt: DateTime.now(),
@@ -122,10 +150,9 @@ class SupabaseWellnessService {
   }
 
   Future<AiInsight> invokeAnalyzeCheckIn(String checkInId) async {
-    final response = await _client.functions.invoke(
-      'analyze-checkin',
-      body: {'check_in_id': checkInId},
-    );
+    final response = await _client.functions
+        .invoke('analyze-checkin', body: {'check_in_id': checkInId})
+        .timeout(const Duration(seconds: 22));
 
     final data = response.data;
     if (data is Map<String, dynamic>) {

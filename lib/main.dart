@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/config/app_config.dart';
+import 'core/utils/error_translator.dart';
 import 'data/repositories/wellness_repository.dart';
 import 'data/services/gemini_direct_service.dart';
 import 'data/services/local_storage_service.dart';
@@ -126,6 +127,7 @@ class _SupabaseAuthGateState extends State<_SupabaseAuthGate> {
 
   WellnessViewModel? _wellnessViewModel;
   String? _activeUserId;
+  bool _isPasswordRecovery = false;
 
   @override
   void initState() {
@@ -134,9 +136,19 @@ class _SupabaseAuthGateState extends State<_SupabaseAuthGate> {
     _syncUser(widget.service.currentUser);
     _authSubscription = widget.service.onAuthStateChange.listen((authState) {
       if (!mounted) return;
+      if (authState.event == AuthChangeEvent.passwordRecovery) {
+        setState(() {
+          _isPasswordRecovery = true;
+          _syncUser(authState.session?.user ?? widget.service.currentUser);
+        });
+        return;
+      }
       final nextUser = authState.session?.user ?? widget.service.currentUser;
       if (nextUser?.id != _activeUserId) {
-        setState(() => _syncUser(nextUser));
+        setState(() {
+          if (nextUser == null) _isPasswordRecovery = false;
+          _syncUser(nextUser);
+        });
       }
     });
   }
@@ -171,6 +183,27 @@ class _SupabaseAuthGateState extends State<_SupabaseAuthGate> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isPasswordRecovery) {
+      return _PasswordRecoveryView(
+        service: widget.service,
+        onCompleted: () {
+          if (!mounted) return;
+          setState(() {
+            _isPasswordRecovery = false;
+            _syncUser(widget.service.currentUser);
+          });
+        },
+        onCancel: () async {
+          await widget.service.signOut();
+          if (!mounted) return;
+          setState(() {
+            _isPasswordRecovery = false;
+            _syncUser(null);
+          });
+        },
+      );
+    }
+
     final vm = _wellnessViewModel;
     final userId = _activeUserId;
     if (vm == null || userId == null) {
@@ -181,6 +214,173 @@ class _SupabaseAuthGateState extends State<_SupabaseAuthGate> {
       key: ValueKey(userId),
       viewModel: vm,
       onSignOut: widget.service.signOut,
+    );
+  }
+}
+
+class _PasswordRecoveryView extends StatefulWidget {
+  const _PasswordRecoveryView({
+    required this.service,
+    required this.onCompleted,
+    required this.onCancel,
+  });
+
+  final SupabaseWellnessService service;
+  final VoidCallback onCompleted;
+  final Future<void> Function() onCancel;
+
+  @override
+  State<_PasswordRecoveryView> createState() => _PasswordRecoveryViewState();
+}
+
+class _PasswordRecoveryViewState extends State<_PasswordRecoveryView> {
+  final _passwordController = TextEditingController();
+  final _confirmController = TextEditingController();
+  bool _isSaving = false;
+  String? _errorMessage;
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    _confirmController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveNewPassword() async {
+    final password = _passwordController.text;
+    final confirm = _confirmController.text;
+    if (password.length < 6) {
+      setState(() {
+        _errorMessage = 'A nova senha precisa ter pelo menos 6 caracteres.';
+      });
+      return;
+    }
+    if (password != confirm) {
+      setState(() {
+        _errorMessage = 'As senhas informadas não conferem.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isSaving = true;
+      _errorMessage = null;
+    });
+
+    try {
+      await widget.service.updatePassword(password);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Senha atualizada com sucesso!'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      widget.onCompleted();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = AppErrorTranslator.toPtBr(error);
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Definir nova senha',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Escolha uma nova senha para acessar sua conta do PulseCare.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: AppTheme.mutedInk,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: _passwordController,
+                        obscureText: true,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Nova senha',
+                          prefixIcon: Icon(Icons.lock_outline),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _confirmController,
+                        obscureText: true,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) {
+                          if (!_isSaving) _saveNewPassword();
+                        },
+                        decoration: const InputDecoration(
+                          labelText: 'Confirmar nova senha',
+                          prefixIcon: Icon(Icons.lock_reset_rounded),
+                        ),
+                      ),
+                      if (_errorMessage != null) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          _errorMessage!,
+                          style: const TextStyle(
+                            color: AppTheme.highRiskFg,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 18),
+                      FilledButton(
+                        onPressed: _isSaving ? null : _saveNewPassword,
+                        child: _isSaving
+                            ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text('Salvar nova senha'),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: _isSaving ? null : widget.onCancel,
+                        child: const Text('Cancelar e voltar ao login'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

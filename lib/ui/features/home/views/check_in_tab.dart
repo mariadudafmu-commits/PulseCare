@@ -25,6 +25,7 @@ class _CheckInTabState extends State<CheckInTab> {
   static const List<String> _contextTags = [
     'Faculdade / TCC',
     'Trabalho',
+    'Reunião / Apresentação',
     'Provas / Prazos',
     'Exercício',
     'Pausa / Lazer',
@@ -33,6 +34,7 @@ class _CheckInTabState extends State<CheckInTab> {
   int _selectedMood = 3;
   double _sleepHours = 7.0;
   SleepQuality _sleepQuality = SleepQuality.good;
+  int _anxietyLevel = 4;
   int _stressLevel = 5;
   final Set<String> _selectedTags = {'Faculdade / TCC'};
   final TextEditingController _noteController = TextEditingController();
@@ -49,6 +51,7 @@ class _CheckInTabState extends State<CheckInTab> {
       sleepHours: _sleepHours,
       sleepQuality: _sleepQuality,
       stressLevel: _stressLevel,
+      anxietyLevel: _anxietyLevel,
       note: _noteController.text,
       tags: _selectedTags.toList(),
     );
@@ -56,12 +59,30 @@ class _CheckInTabState extends State<CheckInTab> {
     if (!mounted) return;
     if (ok) {
       _noteController.clear();
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Check-in registrado!'),
+            behavior: SnackBarBehavior.floating,
+            duration: Duration(seconds: 3),
+          ),
+        );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final vm = widget.viewModel;
+    final showSleepCard = !vm.hasLoggedSleepToday;
+    final allowedSleepQualities = SleepQuality.allowedForHours(_sleepHours);
+    final sleepHint = SleepQuality.restrictionHintForHours(_sleepHours);
+
+    var step = 1;
+    final moodStep = step++;
+    final sleepStep = showSleepCard ? step++ : null;
+    final anxietyStep = step++;
+    final stressStep = step++;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
@@ -75,8 +96,8 @@ class _CheckInTabState extends State<CheckInTab> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const _CardHeaderRow(
-                    title: '1. Como você está agora?',
+                  _CardHeaderRow(
+                    title: '$moodStep. Como você está agora?',
                     badge: '< 2 min',
                   ),
                   const SizedBox(height: 12),
@@ -151,7 +172,89 @@ class _CheckInTabState extends State<CheckInTab> {
           ),
           const SizedBox(height: 14),
 
-          // 2. Sleep Card
+          // 2. Sleep Card (hidden if already logged earlier today)
+          if (showSleepCard) ...[
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _CardHeaderRow(
+                      title: '$sleepStep. Sono na última noite',
+                      badge: 'Qualidade: ${_sleepQuality.label}',
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Duração estimada',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: AppTheme.mutedInk,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${_sleepHours.toStringAsFixed(1)}h',
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.primaryDeep,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Slider(
+                      value: _sleepHours,
+                      min: 3.0,
+                      max: 12.0,
+                      divisions: 18,
+                      label: '${_sleepHours.toStringAsFixed(1)}h',
+                      onChanged: (value) => setState(() {
+                        _sleepHours = value;
+                        _sleepQuality = SleepQuality.clampForHours(
+                          _sleepQuality,
+                          value,
+                        );
+                      }),
+                    ),
+                    Wrap(
+                      spacing: 7,
+                      runSpacing: 7,
+                      children: SleepQuality.values.map((quality) {
+                        final allowed = allowedSleepQualities.contains(quality);
+                        final active = _sleepQuality == quality;
+                        return _SelectablePill(
+                          label: quality.label,
+                          active: active,
+                          enabled: allowed,
+                          onTap: allowed
+                              ? () => setState(() => _sleepQuality = quality)
+                              : null,
+                        );
+                      }).toList(),
+                    ),
+                    if (sleepHint != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        sleepHint,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: AppTheme.mutedInk,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+
+          // Anxiety Card
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -159,15 +262,17 @@ class _CheckInTabState extends State<CheckInTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _CardHeaderRow(
-                    title: '2. Sono na última noite',
-                    badge: 'Qualidade: ${_sleepQuality.label}',
+                    title: '$anxietyStep. Nível de ansiedade',
+                    badge: AppTheme.anxietyBadgeLabel(_anxietyLevel),
+                    badgeBg: AppTheme.anxietyBadgeBg(_anxietyLevel),
+                    badgeFg: AppTheme.anxietyBadgeFg(_anxietyLevel),
                   ),
                   const SizedBox(height: 10),
                   Row(
                     children: [
                       const Expanded(
                         child: Text(
-                          'Duração estimada',
+                          'Inquietação ou mente acelerada (1 a 10)',
                           style: TextStyle(
                             fontSize: 13,
                             color: AppTheme.mutedInk,
@@ -176,7 +281,7 @@ class _CheckInTabState extends State<CheckInTab> {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        '${_sleepHours.toStringAsFixed(1)}h',
+                        '$_anxietyLevel / 10',
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
@@ -186,24 +291,13 @@ class _CheckInTabState extends State<CheckInTab> {
                     ],
                   ),
                   Slider(
-                    value: _sleepHours,
-                    min: 3.0,
-                    max: 10.0,
-                    divisions: 14,
-                    label: '${_sleepHours.toStringAsFixed(1)}h',
-                    onChanged: (value) => setState(() => _sleepHours = value),
-                  ),
-                  Wrap(
-                    spacing: 7,
-                    runSpacing: 7,
-                    children: SleepQuality.values.map((quality) {
-                      final active = _sleepQuality == quality;
-                      return _SelectablePill(
-                        label: quality.label,
-                        active: active,
-                        onTap: () => setState(() => _sleepQuality = quality),
-                      );
-                    }).toList(),
+                    value: _anxietyLevel.toDouble(),
+                    min: 1,
+                    max: 10,
+                    divisions: 9,
+                    label: '$_anxietyLevel / 10',
+                    onChanged: (value) =>
+                        setState(() => _anxietyLevel = value.round()),
                   ),
                 ],
               ),
@@ -211,7 +305,7 @@ class _CheckInTabState extends State<CheckInTab> {
           ),
           const SizedBox(height: 14),
 
-          // 3. Stress & Routine Card
+          // Stress & Routine Card
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -219,7 +313,7 @@ class _CheckInTabState extends State<CheckInTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _CardHeaderRow(
-                    title: '3. Nível de estresse e rotina',
+                    title: '$stressStep. Nível de estresse e rotina',
                     badge: AppTheme.stressBadgeLabel(_stressLevel),
                     badgeBg: AppTheme.stressBadgeBg(_stressLevel),
                     badgeFg: AppTheme.stressBadgeFg(_stressLevel),
@@ -348,42 +442,6 @@ class _CheckInTabState extends State<CheckInTab> {
                     ),
             ),
           ),
-
-          if (vm.feedbackTitle != null) ...[
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppTheme.primarySoft,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppTheme.primaryBorder),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    vm.feedbackTitle!,
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.primaryDeep,
-                    ),
-                  ),
-                  if (vm.feedbackMessage != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      vm.feedbackMessage!,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        height: 1.4,
-                        color: AppTheme.ink,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -443,38 +501,44 @@ class _SelectablePill extends StatelessWidget {
     required this.label,
     required this.active,
     required this.onTap,
+    this.enabled = true,
   });
 
   final String label;
   final bool active;
-  final VoidCallback onTap;
+  final bool enabled;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
       selected: active,
+      enabled: enabled,
       label: label,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: active ? const Color(0xFFE0CEFF) : AppTheme.primarySoftAlt,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: active ? AppTheme.primary : AppTheme.primaryBorder,
-              width: active ? 1.5 : 1.1,
+      child: Opacity(
+        opacity: enabled ? 1.0 : 0.38,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: enabled ? onTap : null,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: active ? const Color(0xFFE0CEFF) : AppTheme.primarySoftAlt,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: active ? AppTheme.primary : AppTheme.primaryBorder,
+                width: active ? 1.5 : 1.1,
+              ),
             ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: active ? AppTheme.primaryDeep : AppTheme.mutedInk,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: active ? AppTheme.primaryDeep : AppTheme.mutedInk,
+              ),
             ),
           ),
         ),

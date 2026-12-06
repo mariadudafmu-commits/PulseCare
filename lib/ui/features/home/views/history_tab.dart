@@ -111,7 +111,9 @@ class _HistoryEntryCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  'Sono: ${entry.sleepHours.toStringAsFixed(1)}h (${entry.sleepQuality.label}) • Estresse: ${entry.stressLevel}/10',
+                  entry.sleepLogged
+                      ? 'Sono: ${entry.sleepHours.toStringAsFixed(1)}h (${entry.sleepQuality.label}) • Estresse: ${entry.stressLevel}/10 • Ansiedade: ${entry.anxietyLevel}/10'
+                      : 'Estresse: ${entry.stressLevel}/10 • Ansiedade: ${entry.anxietyLevel}/10',
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppTheme.mutedInk,

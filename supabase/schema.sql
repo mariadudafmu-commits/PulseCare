@@ -39,10 +39,17 @@ create table if not exists public.check_ins (
   sleep_quality text not null default 'Boa'
     check (sleep_quality in ('Ruim', 'Regular', 'Boa', 'Reparadora')),
   stress_level smallint not null check (stress_level between 1 and 10),
+  anxiety_level smallint not null default 4 check (anxiety_level between 1 and 10),
+  sleep_logged boolean not null default true,
   note text,
   tags jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now()
 );
+
+alter table public.check_ins
+  add column if not exists anxiety_level smallint not null default 4
+    check (anxiety_level between 1 and 10),
+  add column if not exists sleep_logged boolean not null default true;
 
 create index if not exists idx_check_ins_user_created
   on public.check_ins (user_id, created_at desc);

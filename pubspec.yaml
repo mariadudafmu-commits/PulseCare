@@ -1,7 +1,7 @@
 name: pulsecare
 description: "PulseCare — Acompanhamento preventivo do bem-estar emocional (Android)."
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.2+3
 
 environment:
   sdk: ^3.14.0
@@ -22,3 +22,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/pulsecare_logo.png

@@ -81,12 +81,14 @@ class GeminiDirectService {
     final recent = checkIns.take(14).toList();
 
     final payloadPrompt = jsonEncode({
-      'escala': 'humor 1..5 (5 melhor), sono em horas (3.0..10.0) + qualidade (Ruim/Regular/Boa/Reparadora), estresse 1..10 (10 pior)',
+      'escala':
+          'humor 1..5 (5 melhor), sono em horas (3.0..12.0) + qualidade (Ruim/Regular/Boa/Reparadora), estresse 1..10 (10 pior), ansiedade 1..10 (10 pior)',
       'resumo_estatistico_7_dias': {
         'registros': summary.totalCheckIns,
         'humor_medio': summary.avgMood,
         'sono_medio_horas': summary.avgSleepHours,
         'estresse_medio': summary.avgStress,
+        'ansiedade_media': summary.avgAnxiety,
         'indice_risco_base': summary.riskScore,
       },
       'check_ins_mais_recentes': recent
@@ -96,7 +98,9 @@ class GeminiDirectService {
               'humor': c.mood,
               'sono_horas': c.sleepHours,
               'sono_qualidade': c.sleepQuality.label,
+              'sono_registrado_no_turno': c.sleepLogged,
               'estresse': c.stressLevel,
+              'ansiedade': c.anxietyLevel,
               'tags': c.tags,
               'nota': c.note ?? '',
             },
@@ -126,10 +130,12 @@ class GeminiDirectService {
               'model': candidate,
               'store': false,
               'system_instruction':
-                  'Você é o assistente preventivo de bem-estar emocional do app PulseCare (Android), voltado para estudantes universitários e jovens profissionais no Brasil. '
-                  'Analise tendências de humor, sono (horas e qualidade), estresse (1 a 10) e notas curtas de forma acolhedora, prática e objetiva, sem fazer diagnósticos clínicos ou médicos. '
-                  'Alinhe risk_score com o índice base calculado e sugira micro-ações práticas de 1 a 10 minutos (respiração 4-4-4, 4-7-8, pausa ativa de 2 min). '
-                  'Se detectar estresse alto recorrente, sono curto persistente ou exaustão intensa (risk_score >= 65), defina seek_professional_help=true e recomende apoio profissional ou CVV 188.',
+                  'Você é o assistente preventivo de bem-estar emocional do app PulseCare, voltado para estudantes universitários e jovens profissionais no Brasil. '
+                  'Analise combinações de humor, sono (horas 3..12 e qualidade), estresse (1 a 10), ansiedade (1 a 10), tags e notas curtas de forma acolhedora, prática e objetiva, sem fazer diagnósticos clínicos ou médicos. '
+                  'Diferencie explicitamente combinações como ansiedade antecipatória (ansiedade alta com estresse baixo/moderado), sobrecarga dupla (estresse e ansiedade altos), privação de sono amplificando ansiedade e humor baixo silencioso. '
+                  'Alinhe risk_score com o índice base calculado e sugira micro-ações práticas de 1 a 10 minutos adequadas ao perfil detectado. '
+                  'O app possui estas ferramentas na aba Autocuidado e as micro-ações devem preferir citá-las pelo nome: Suspiro Cíclico (2 min, ideal para ansiedade aguda ou antes de reuniões/provas), Ancoragem 5-4-3-2-1 (2–3 min, ideal para mente acelerada), Respiração 4-4-4 / 4-7-8 e Pausa Ativa de 2 minutos. '
+                  'Se detectar sobrecarga persistente, sono curto recorrente ou exaustão intensa (risk_score >= 65), defina seek_professional_help=true e recomende apoio profissional ou CVV 188.',
               'input':
                   'Analise o histórico recente do usuário e gere recomendações personalizadas:\n$payloadPrompt',
               'response_format': {

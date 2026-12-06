@@ -9,6 +9,47 @@ enum SleepQuality {
 
   final String label;
 
+  /// Returns physiologically realistic sleep quality options for [hours] slept.
+  static List<SleepQuality> allowedForHours(double hours) {
+    if (hours < 4.5) {
+      return const [SleepQuality.poor];
+    }
+    if (hours < 6.0) {
+      return const [SleepQuality.poor, SleepQuality.regular];
+    }
+    if (hours < 7.0) {
+      return const [SleepQuality.poor, SleepQuality.regular, SleepQuality.good];
+    }
+    if (hours <= 10.5) {
+      return SleepQuality.values;
+    }
+    return const [SleepQuality.poor, SleepQuality.regular, SleepQuality.good];
+  }
+
+  /// Clamps [current] to the highest allowed quality when [hours] changes.
+  static SleepQuality clampForHours(SleepQuality current, double hours) {
+    final allowed = allowedForHours(hours);
+    if (allowed.contains(current)) return current;
+    return allowed.last;
+  }
+
+  /// Short explanation shown below the pills when some options are restricted.
+  static String? restrictionHintForHours(double hours) {
+    if (hours < 4.5) {
+      return 'Com menos de 4,5h de sono, apenas "Ruim" fica disponível.';
+    }
+    if (hours < 6.0) {
+      return 'Abaixo de 6h, "Boa" e "Reparadora" ficam indisponíveis.';
+    }
+    if (hours < 7.0) {
+      return 'Sono reparador exige pelo menos 7h de descanso.';
+    }
+    if (hours > 10.5) {
+      return 'Acima de 10,5h (sono prolongado), "Reparadora" fica indisponível.';
+    }
+    return null;
+  }
+
   static SleepQuality fromDynamic(Object? raw) {
     if (raw is int) {
       // Backwards compatibility with legacy v1 numeric values (1..5).
@@ -44,9 +85,11 @@ enum SleepQuality {
 ///
 /// Scales:
 /// - [mood]: 1 (Esgotado) .. 5 (Ótimo)
-/// - [sleepHours]: 3.0 .. 10.0 hours
+/// - [sleepHours]: 3.0 .. 12.0 hours
 /// - [sleepQuality]: Ruim / Regular / Boa / Reparadora
 /// - [stressLevel]: 1 .. 10
+/// - [anxietyLevel]: 1 .. 10
+/// - [sleepLogged]: whether sleep was actively reported in this check-in
 class CheckIn {
   const CheckIn({
     required this.id,
@@ -55,6 +98,8 @@ class CheckIn {
     required this.sleepQuality,
     required this.stressLevel,
     required this.createdAt,
+    this.anxietyLevel = 3,
+    this.sleepLogged = true,
     this.note,
     this.tags = const <String>[],
   });
@@ -64,6 +109,8 @@ class CheckIn {
   final double sleepHours;
   final SleepQuality sleepQuality;
   final int stressLevel;
+  final int anxietyLevel;
+  final bool sleepLogged;
   final String? note;
   final List<String> tags;
   final DateTime createdAt;
@@ -117,6 +164,13 @@ class CheckIn {
       1,
       10,
     );
+    final parsedAnxiety = ((json['anxiety_level'] as num?)?.toInt() ?? 4).clamp(
+      1,
+      10,
+    );
+    final parsedSleepLogged = json['sleep_logged'] is bool
+        ? json['sleep_logged'] as bool
+        : true;
 
     return CheckIn(
       id: json['id']?.toString() ?? '',
@@ -124,6 +178,8 @@ class CheckIn {
       sleepHours: parsedSleepHours,
       sleepQuality: SleepQuality.fromDynamic(json['sleep_quality']),
       stressLevel: parsedStress,
+      anxietyLevel: parsedAnxiety,
+      sleepLogged: parsedSleepLogged,
       note: json['note'] as String?,
       tags: parsedTags,
       createdAt:
@@ -138,6 +194,8 @@ class CheckIn {
     'sleep_hours': sleepHours,
     'sleep_quality': sleepQuality.label,
     'stress_level': stressLevel,
+    'anxiety_level': anxietyLevel,
+    'sleep_logged': sleepLogged,
     'note': note,
     'tags': tags,
     'created_at': createdAt.toIso8601String(),
@@ -149,6 +207,8 @@ class CheckIn {
     'sleep_hours': sleepHours,
     'sleep_quality': sleepQuality.label,
     'stress_level': stressLevel,
+    'anxiety_level': anxietyLevel,
+    'sleep_logged': sleepLogged,
     if (note != null && note!.trim().isNotEmpty) 'note': note!.trim(),
     'tags': tags,
     'created_at': createdAt.toIso8601String(),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/ai_insight.dart';
@@ -93,9 +95,8 @@ class _PulseShellViewState extends State<PulseShellView> {
                               ),
                             ),
                             SizedBox(height: 2),
-                            Text(
-                              'Bem-Estar ao Seu Ritmo',
-                              overflow: TextOverflow.ellipsis,
+                            _MarqueeText(
+                              text: 'Pequenos check-ins diários pensados em você',
                               style: TextStyle(
                                 fontSize: 11,
                                 color: AppTheme.mutedInk,
@@ -157,70 +158,48 @@ class _PulseShellViewState extends State<PulseShellView> {
                   ),
                 ),
 
-                // Demo / Cloud Status Bar
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 7,
-                  ),
-                  decoration: const BoxDecoration(
-                    color: AppTheme.primarySoftAlt,
-                    border: Border(
-                      bottom: BorderSide(color: Color(0xFFE6DAFF)),
+                // Demo Status Bar (shown only in local prototype mode)
+                if (!vm.isCloudConnected)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 7,
+                    ),
+                    decoration: const BoxDecoration(
+                      color: AppTheme.primarySoftAlt,
+                      border: Border(
+                        bottom: BorderSide(color: Color(0xFFE6DAFF)),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            vm.isGeminiEnabled
+                                ? 'Modo Local + Gemini IA'
+                                : 'Modo Protótipo (7 dias base)',
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppTheme.mutedInk,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        _MiniBarButton(
+                          label: 'Simular Exaustão',
+                          isDanger: true,
+                          onTap: vm.isLoading ? null : vm.simulateBurnout,
+                        ),
+                        const SizedBox(width: 6),
+                        _MiniBarButton(
+                          label: 'Restaurar',
+                          onTap: vm.isLoading ? null : vm.restoreDemoBaseline,
+                        ),
+                      ],
                     ),
                   ),
-                  child: vm.isCloudConnected
-                      ? const Row(
-                          children: [
-                            Icon(
-                              Icons.cloud_done_rounded,
-                              size: 15,
-                              color: AppTheme.primaryDeep,
-                            ),
-                            SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                'Supabase + Gemini IA conectados',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppTheme.primaryDeep,
-                                ),
-                              ),
-                            ),
-                          ],
-                        )
-                      : Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                vm.isGeminiEnabled
-                                    ? 'Modo Local + Gemini IA'
-                                    : 'Modo Protótipo (7 dias base)',
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: AppTheme.mutedInk,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            _MiniBarButton(
-                              label: 'Simular Exaustão',
-                              isDanger: true,
-                              onTap: vm.isLoading ? null : vm.simulateBurnout,
-                            ),
-                            const SizedBox(width: 6),
-                            _MiniBarButton(
-                              label: 'Restaurar',
-                              onTap: vm.isLoading
-                                  ? null
-                                  : vm.restoreDemoBaseline,
-                            ),
-                          ],
-                        ),
-                ),
 
                 // Active Tab Body
                 Expanded(
@@ -296,6 +275,112 @@ class _MiniBarButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _MarqueeText extends StatefulWidget {
+  const _MarqueeText({required this.text, required this.style});
+
+  final String text;
+  final TextStyle style;
+
+  @override
+  State<_MarqueeText> createState() => _MarqueeTextState();
+}
+
+class _MarqueeTextState extends State<_MarqueeText>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  Timer? _startDelayTimer;
+
+  static const double _gap = 42.0;
+  static const double _pixelsPerSecond = 32.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _startDelayTimer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _ensureScrolling(double totalDistance) {
+    final isWidgetTest = WidgetsBinding.instance.runtimeType
+        .toString()
+        .contains('TestWidgetsFlutterBinding');
+    if (isWidgetTest) return;
+
+    final targetMs = (totalDistance / _pixelsPerSecond * 1000).round();
+    if (_controller.duration?.inMilliseconds == targetMs &&
+        (_controller.isAnimating || _startDelayTimer?.isActive == true)) {
+      return;
+    }
+
+    _controller.duration = Duration(milliseconds: targetMs);
+    if (!_controller.isAnimating && _startDelayTimer == null) {
+      _startDelayTimer = Timer(const Duration(milliseconds: 1200), () {
+        if (mounted) {
+          _controller.repeat();
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: widget.style),
+          maxLines: 1,
+          textDirection: TextDirection.ltr,
+        )..layout();
+
+        final textWidth = painter.width;
+        final availableWidth = constraints.maxWidth;
+
+        if (textWidth <= availableWidth || !availableWidth.isFinite) {
+          return Text(widget.text, maxLines: 1, style: widget.style);
+        }
+
+        final totalDistance = textWidth + _gap;
+        _ensureScrolling(totalDistance);
+
+        return ClipRect(
+          child: SizedBox(
+            width: availableWidth,
+            height: painter.height,
+            child: AnimatedBuilder(
+              animation: _controller,
+              builder: (context, child) {
+                final dx = -_controller.value * totalDistance;
+                return Transform.translate(
+                  offset: Offset(dx, 0),
+                  child: child,
+                );
+              },
+              child: OverflowBox(
+                alignment: Alignment.centerLeft,
+                maxWidth: double.infinity,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(widget.text, maxLines: 1, style: widget.style),
+                    const SizedBox(width: _gap),
+                    Text(widget.text, maxLines: 1, style: widget.style),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

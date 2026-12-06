@@ -101,6 +101,122 @@ void main() {
       expect(legacy.sleepHours, 7.0);
       expect(legacy.sleepQuality, SleepQuality.regular);
       expect(legacy.stressLevel, 5);
+      expect(legacy.anxietyLevel, 4);
+      expect(legacy.sleepLogged, isTrue);
+    });
+
+    test('restricts SleepQuality options realistically based on sleep hours', () {
+      expect(SleepQuality.allowedForHours(3.0), [SleepQuality.poor]);
+      expect(
+        SleepQuality.clampForHours(SleepQuality.restorative, 3.0),
+        SleepQuality.poor,
+      );
+
+      expect(SleepQuality.allowedForHours(5.0), [
+        SleepQuality.poor,
+        SleepQuality.regular,
+      ]);
+      expect(
+        SleepQuality.clampForHours(SleepQuality.good, 5.0),
+        SleepQuality.regular,
+      );
+
+      expect(SleepQuality.allowedForHours(6.5), [
+        SleepQuality.poor,
+        SleepQuality.regular,
+        SleepQuality.good,
+      ]);
+      expect(
+        SleepQuality.clampForHours(SleepQuality.restorative, 6.5),
+        SleepQuality.good,
+      );
+
+      expect(SleepQuality.allowedForHours(8.0), SleepQuality.values);
+      expect(
+        SleepQuality.clampForHours(SleepQuality.restorative, 8.0),
+        SleepQuality.restorative,
+      );
+
+      expect(SleepQuality.allowedForHours(11.5), [
+        SleepQuality.poor,
+        SleepQuality.regular,
+        SleepQuality.good,
+      ]);
+      expect(
+        SleepQuality.clampForHours(SleepQuality.restorative, 11.5),
+        SleepQuality.good,
+      );
+    });
+
+    test('detects anticipatory anxiety when anxiety is high and stress is low', () {
+      final now = DateTime(2026, 12, 6, 9);
+      final checkIns = [
+        CheckIn(
+          id: 'anx-1',
+          mood: 3,
+          sleepHours: 7.5,
+          sleepQuality: SleepQuality.good,
+          stressLevel: 2,
+          anxietyLevel: 9,
+          tags: const ['Reunião / Apresentação'],
+          createdAt: now,
+        ),
+      ];
+
+      final summary = BehavioralAnalyzer.summarize(checkIns);
+      final insight = BehavioralAnalyzer.buildOfflineInsight(checkIns);
+
+      expect(summary.avgAnxiety, 9.0);
+      expect(summary.highAnxietyDays, 1);
+      expect(
+        insight.detectedPatterns.any((p) => p.contains('Ansiedade Antecipatória')),
+        isTrue,
+      );
+      expect(insight.headline, 'Mente acelerada pedindo ancoragem');
+    });
+
+    test('deduplicates sleep averages when multiple check-ins happen on the same day', () {
+      final morning = DateTime(2026, 12, 6, 8);
+      final night = DateTime(2026, 12, 6, 21);
+      final yesterday = DateTime(2026, 12, 5, 9);
+
+      final checkIns = [
+        CheckIn(
+          id: 'c3',
+          mood: 3,
+          sleepHours: 5.0,
+          sleepQuality: SleepQuality.poor,
+          stressLevel: 6,
+          anxietyLevel: 5,
+          sleepLogged: false,
+          createdAt: night,
+        ),
+        CheckIn(
+          id: 'c2',
+          mood: 3,
+          sleepHours: 5.0,
+          sleepQuality: SleepQuality.poor,
+          stressLevel: 5,
+          anxietyLevel: 6,
+          sleepLogged: true,
+          createdAt: morning,
+        ),
+        CheckIn(
+          id: 'c1',
+          mood: 4,
+          sleepHours: 9.0,
+          sleepQuality: SleepQuality.restorative,
+          stressLevel: 3,
+          anxietyLevel: 2,
+          sleepLogged: true,
+          createdAt: yesterday,
+        ),
+      ];
+
+      final summary = BehavioralAnalyzer.summarize(checkIns);
+      // Average of logged nights: (5.0 + 9.0) / 2 = 7.0 (not (5+5+9)/3 = 6.3)
+      expect(summary.avgSleepHours, 7.0);
+      expect(summary.shortSleepDays, 1);
     });
   });
 }

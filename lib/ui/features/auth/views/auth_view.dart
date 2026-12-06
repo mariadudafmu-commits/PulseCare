@@ -55,7 +55,7 @@ class _AuthViewState extends State<AuthView> {
                       ),
                       const SizedBox(height: 4),
                       const Text(
-                        'Bem-Estar ao Seu Ritmo • Android',
+                        'Bem-Estar ao Seu Ritmo',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: AppTheme.mutedInk),
                       ),
@@ -136,6 +136,19 @@ class _AuthViewState extends State<AuthView> {
                                   ),
                                 ),
                               ],
+                              if (vm.canResendConfirmation) ...[
+                                const SizedBox(height: 10),
+                                OutlinedButton(
+                                  onPressed: vm.isLoading
+                                      ? null
+                                      : () => vm.resendConfirmation(
+                                          email: _emailController.text,
+                                        ),
+                                  child: const Text(
+                                    'Reenviar e-mail de confirmação',
+                                  ),
+                                ),
+                              ],
                               const SizedBox(height: 20),
                               FilledButton(
                                 onPressed: vm.isLoading
@@ -158,7 +171,18 @@ class _AuthViewState extends State<AuthView> {
                                         vm.isLoginMode ? 'Entrar' : 'Cadastrar',
                                       ),
                               ),
-                              const SizedBox(height: 12),
+                              if (vm.isLoginMode) ...[
+                                const SizedBox(height: 4),
+                                TextButton(
+                                  onPressed: vm.isLoading
+                                      ? null
+                                      : () => vm.requestPasswordReset(
+                                          email: _emailController.text,
+                                        ),
+                                  child: const Text('Esqueci minha senha'),
+                                ),
+                              ],
+                              const SizedBox(height: 4),
                               TextButton(
                                 onPressed: vm.isLoading ? null : vm.toggleMode,
                                 child: Text(

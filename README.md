@@ -35,3 +35,7 @@ A arquitetura do projeto foi desenhada para garantir escalabilidade, performance
 * **Inteligência Artificial:** **Google Gemini API** (`gemini-4-hydrogen` com fallback automático para `gemini-3.5-flash-lite`) usando **Interactions API** com *Structured Output* (JSON Schema).
 
 ---
+
+<p align="center">
+  <img src="assets/images/pulsecare_banner.jpg" alt="PulseCare — Bem-Estar ao Seu Ritmo" width="420" />
+</p>

@@ -13,6 +13,8 @@ interface CheckInRow {
   sleep_hours: number;
   sleep_quality: string;
   stress_level: number;
+  anxiety_level: number | null;
+  sleep_logged: boolean | null;
   note: string | null;
   tags: string[] | null;
   created_at: string;
@@ -86,36 +88,65 @@ function computeTrends(checkIns: CheckInRow[]) {
   const recent = checkIns.slice(0, 7);
   const count = recent.length;
   if (count === 0) {
-    return { count: 0, avgMood: 0, avgSleep: 0, avgStress: 0, riskScore: 8 };
+    return {
+      count: 0,
+      avgMood: 0,
+      avgSleep: 0,
+      avgStress: 0,
+      avgAnxiety: 0,
+      riskScore: 8,
+    };
   }
 
   let moodSum = 0;
-  let sleepSum = 0;
   let stressSum = 0;
+  let anxietySum = 0;
 
   for (const row of recent) {
     moodSum += Number(row.mood);
-    sleepSum += Number(row.sleep_hours);
     stressSum += Number(row.stress_level);
+    anxietySum += Number(row.anxiety_level ?? 4);
+  }
+
+  const sleepRows = recent.filter((row) => row.sleep_logged !== false);
+  const sleepSource = sleepRows.length > 0 ? sleepRows : recent;
+  let sleepSum = 0;
+  for (const row of sleepSource) {
+    sleepSum += Number(row.sleep_hours);
   }
 
   const avgMood = moodSum / count;
-  const avgSleep = sleepSum / count;
+  const avgSleep = sleepSum / sleepSource.length;
   const avgStress = stressSum / count;
+  const avgAnxiety = anxietySum / count;
 
-  const stressFactor = (avgStress / 10) * 45;
-  const moodFactor = ((5 - avgMood) / 4) * 30;
+  const stressFactor = (avgStress / 10) * 28;
+  const anxietyFactor = (avgAnxiety / 10) * 22;
+  const moodFactor = ((5 - avgMood) / 4) * 25;
   const sleepDeficit = Math.max(0, (7.5 - avgSleep) / 4.5) * 25;
-  const riskScore = Math.min(
+  let riskScore = Math.min(
     100,
-    Math.max(8, Math.round(stressFactor + moodFactor + sleepDeficit)),
+    Math.max(
+      8,
+      Math.round(stressFactor + anxietyFactor + moodFactor + sleepDeficit),
+    ),
   );
+
+  const latest = recent[0];
+  const latestAnxiety = Number(latest.anxiety_level ?? 4);
+  const latestStress = Number(latest.stress_level);
+  if (latestAnxiety >= 9 && latestStress >= 9) {
+    riskScore = Math.max(riskScore, 68);
+  } else if (latestAnxiety >= 8 || latestStress >= 8) {
+    riskScore = Math.max(riskScore, 45);
+  }
 
   return {
     count,
     avgMood: Number(avgMood.toFixed(1)),
     avgSleep: Number(avgSleep.toFixed(1)),
     avgStress: Number(avgStress.toFixed(1)),
+    avgAnxiety: Number(avgAnxiety.toFixed(1)),
     riskScore,
   };
 }
@@ -143,7 +174,11 @@ Deno.serve(async (req: Request) => {
       Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ??
       "";
     const geminiApiKey = Deno.env.get("GEMINI_API_KEY");
-    const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-4-hydrogen";
+    const primaryModel = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
+    const fallbackModel =
+      primaryModel === "gemini-3.5-flash-lite"
+        ? "gemini-4-hydrogen"
+        : "gemini-3.5-flash-lite";
 
     if (!geminiApiKey) {
       return new Response(
@@ -182,7 +217,7 @@ Deno.serve(async (req: Request) => {
     const { data: recentRows, error: queryError } = await supabase
       .from("check_ins")
       .select(
-        "id, mood, sleep_hours, sleep_quality, stress_level, note, tags, created_at",
+        "id, mood, sleep_hours, sleep_quality, stress_level, anxiety_level, sleep_logged, note, tags, created_at",
       )
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
@@ -208,34 +243,75 @@ Deno.serve(async (req: Request) => {
 
     const prompt = JSON.stringify({
       escala:
-        "humor 1..5 (5 melhor), sono em horas (3.0..10.0) + qualidade (Ruim/Regular/Boa/Reparadora), estresse 1..10 (10 pior)",
+        "humor 1..5 (5 melhor), sono em horas (3.0..12.0) + qualidade (Ruim/Regular/Boa/Reparadora), estresse 1..10 (10 pior), ansiedade 1..10 (10 pior), sleep_logged indica se o sono foi informado neste turno",
       resumo_estatistico_7_dias: trends,
       check_ins_mais_recentes: checkIns.map((c) => ({
         data: c.created_at,
         humor: c.mood,
         sono_horas: c.sleep_hours,
         sono_qualidade: c.sleep_quality,
+        sono_registrado_no_turno: c.sleep_logged !== false,
         estresse: c.stress_level,
+        ansiedade: c.anxiety_level ?? 4,
         tags: c.tags ?? [],
         nota: c.note ?? "",
       })),
     });
 
-    const interaction = await ai.interactions.create({
-      model,
-      store: false,
-      system_instruction:
-        "Você é o assistente preventivo de bem-estar emocional do app PulseCare (Android), voltado para estudantes universitários e jovens profissionais no Brasil. " +
-        "Analise tendências de humor, sono (horas e qualidade), estresse (1 a 10) e notas curtas de forma acolhedora, prática e objetiva, sem fazer diagnósticos clínicos ou médicos. " +
-        "Alinhe risk_score com o índice base calculado e sugira micro-ações de autocuidado que caibam em rotinas corridas (1 a 10 minutos, como respiração 4-4-4, 4-7-8 ou pausa ativa de 2 min). " +
-        "Se detectar estresse alto recorrente, sono curto persistente ou exaustão intensa (risk_score >= 65), defina seek_professional_help=true e inclua orientação gentil para apoio profissional ou CVV 188.",
-      input: `Analise o histórico recente do usuário e gere recomendações personalizadas:\n${prompt}`,
-      response_format: {
-        type: "text",
-        mime_type: "application/json",
-        schema: insightJsonSchema,
-      },
-    });
+    const systemInstruction =
+      "Você é o assistente preventivo de bem-estar emocional do app PulseCare, voltado para estudantes universitários e jovens profissionais no Brasil. " +
+      "Analise combinações de humor, sono (horas 3..12 e qualidade), estresse (1 a 10), ansiedade (1 a 10), tags e notas curtas de forma acolhedora, prática e objetiva, sem fazer diagnósticos clínicos ou médicos. " +
+      "Diferencie explicitamente combinações importantes: " +
+      "(1) Ansiedade alta com estresse baixo/moderado (ex.: ansiedade antecipatória matinal antes de reunião, prova ou apresentação); " +
+      "(2) Estresse alto + ansiedade alta (sobrecarga dupla cognitiva e física); " +
+      "(3) Privação de sono (< 6h) amplificando ansiedade ou estresse no dia seguinte; " +
+      "(4) Humor baixo persistente mesmo com estresse moderado (desgaste emocional silencioso). " +
+      "Alinhe risk_score com o índice base calculado e sugira micro-ações preventivas práticas de 1 a 10 minutos adequadas ao perfil detectado. " +
+      "O app possui estas ferramentas na aba Autocuidado e as micro-ações devem preferir citá-las pelo nome: Suspiro Cíclico (2 min, ideal para ansiedade aguda ou antes de reuniões/provas), Ancoragem 5-4-3-2-1 (2–3 min, ideal para mente acelerada), Respiração 4-4-4 / 4-7-8 e Pausa Ativa de 2 minutos. " +
+      "Se detectar sobrecarga persistente, sono curto recorrente ou exaustão intensa (risk_score >= 65), defina seek_professional_help=true e inclua orientação gentil para apoio profissional ou CVV 188.";
+
+    const callModelWithTimeout = async (
+      candidateModel: string,
+      timeoutMs: number,
+    ) => {
+      const timeoutPromise = new Promise<never>((_, reject) =>
+        setTimeout(
+          () => reject(new Error(`Timeout ao consultar ${candidateModel}`)),
+          timeoutMs,
+        )
+      );
+      const reqPromise = ai.interactions.create({
+        model: candidateModel,
+        store: false,
+        system_instruction: systemInstruction,
+        input: `Analise o histórico recente do usuário e gere recomendações personalizadas:\n${prompt}`,
+        generation_config: {
+          thinking_level: "minimal",
+          max_output_tokens: 800,
+        },
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: insightJsonSchema,
+        },
+      });
+      return await Promise.race([reqPromise, timeoutPromise]);
+    };
+
+    let usedModel = primaryModel;
+    let interaction;
+    try {
+      interaction = await callModelWithTimeout(primaryModel, 12000);
+    } catch (primaryErr) {
+      console.warn(
+        `[analyze-checkin] ${primaryModel} falhou/timeout, tentando ${fallbackModel}:`,
+        primaryErr,
+      );
+      usedModel = fallbackModel;
+      interaction = await callModelWithTimeout(fallbackModel, 10000);
+    }
+
+    const model = usedModel;
 
     const rawText = interaction.output_text ?? "{}";
     const parsed = JSON.parse(rawText);

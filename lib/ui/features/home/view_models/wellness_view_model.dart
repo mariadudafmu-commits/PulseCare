@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../../core/utils/error_translator.dart';
 import '../../../../data/repositories/wellness_repository.dart';
 import '../../../../domain/models/ai_insight.dart';
 import '../../../../domain/models/behavioral_summary.dart';
@@ -23,6 +24,24 @@ class WellnessViewModel extends ChangeNotifier {
   AiInsight? get latestInsight => _latestInsight;
 
   BehavioralSummary get summary => BehavioralAnalyzer.summarize(_checkIns);
+
+  static bool _isSameLocalDay(DateTime a, DateTime b) {
+    final la = a.toLocal();
+    final lb = b.toLocal();
+    return la.year == lb.year && la.month == lb.month && la.day == lb.day;
+  }
+
+  CheckIn? get todaySleepCheckIn {
+    final now = DateTime.now();
+    for (final entry in _checkIns) {
+      if (entry.sleepLogged && _isSameLocalDay(entry.createdAt, now)) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  bool get hasLoggedSleepToday => todaySleepCheckIn != null;
 
   bool _isLoading = false;
   bool get isLoading => _isLoading;
@@ -61,7 +80,7 @@ class WellnessViewModel extends ChangeNotifier {
         _latestInsight = BehavioralAnalyzer.buildOfflineInsight(_checkIns);
       }
     } catch (error) {
-      _errorMessage = 'Não foi possível carregar os dados: $error';
+      _errorMessage = AppErrorTranslator.toPtBr(error);
     } finally {
       _isLoading = false;
       _safeNotify();
@@ -73,6 +92,7 @@ class WellnessViewModel extends ChangeNotifier {
     required double sleepHours,
     required SleepQuality sleepQuality,
     required int stressLevel,
+    required int anxietyLevel,
     String? note,
     List<String> tags = const <String>[],
   }) async {
@@ -81,11 +101,20 @@ class WellnessViewModel extends ChangeNotifier {
     _safeNotify();
 
     try {
+      final existingSleepToday = todaySleepCheckIn;
+      final effectiveSleepLogged = existingSleepToday == null;
+      final effectiveSleepHours = existingSleepToday?.sleepHours ?? sleepHours;
+      final effectiveSleepQuality =
+          existingSleepToday?.sleepQuality ??
+          SleepQuality.clampForHours(sleepQuality, sleepHours);
+
       final result = await _repository.submitCheckIn(
         mood: mood,
-        sleepHours: sleepHours,
-        sleepQuality: sleepQuality,
+        sleepHours: effectiveSleepHours,
+        sleepQuality: effectiveSleepQuality,
         stressLevel: stressLevel,
+        anxietyLevel: anxietyLevel,
+        sleepLogged: effectiveSleepLogged,
         note: note,
         tags: tags,
       );
@@ -99,16 +128,20 @@ class WellnessViewModel extends ChangeNotifier {
       } else if (!result.insight.isLocalFallback) {
         _feedbackTitle = 'Check-in salvo e analisado pelo Gemini!';
         _feedbackMessage = result.insight.summary;
-      } else if (stressLevel >= 7 || sleepHours < 6.0) {
+      } else if (stressLevel >= 7 ||
+          anxietyLevel >= 7 ||
+          effectiveSleepHours < 6.0) {
         _feedbackTitle = 'Check-in salvo com sucesso!';
-        _feedbackMessage = 'Notamos sinais de sobrecarga ou sono curto hoje. Que tal fazer 1 minuto de Respiração Guiada na aba Autocuidado?';
+        _feedbackMessage =
+            'Notamos sinais de sobrecarga, ansiedade ou sono curto hoje. Que tal fazer 1 minuto de Respiração Guiada na aba Autocuidado?';
       } else {
         _feedbackTitle = 'Check-in salvo com sucesso!';
-        _feedbackMessage = 'Ótimo trabalho mantendo sua consistência diária! Confira seus padrões na aba Análise IA.';
+        _feedbackMessage =
+            'Ótimo trabalho mantendo sua consistência diária! Confira seus padrões na aba Análise IA.';
       }
       return true;
     } catch (error) {
-      _errorMessage = 'Erro ao salvar check-in: $error';
+      _errorMessage = AppErrorTranslator.toPtBr(error);
       return false;
     } finally {
       _isSubmitting = false;
@@ -126,7 +159,7 @@ class WellnessViewModel extends ChangeNotifier {
           : BehavioralAnalyzer.buildOfflineInsight(_checkIns);
       _safeNotify();
     } catch (error) {
-      _errorMessage = 'Não foi possível remover o registro: $error';
+      _errorMessage = AppErrorTranslator.toPtBr(error);
       _safeNotify();
     }
   }
@@ -145,7 +178,7 @@ class WellnessViewModel extends ChangeNotifier {
           : 'Análise comportamental atualizada';
       _feedbackMessage = _latestInsight?.summary;
     } catch (error) {
-      _errorMessage = 'Falha ao atualizar análise: $error';
+      _errorMessage = AppErrorTranslator.toPtBr(error);
     } finally {
       _isSubmitting = false;
       _safeNotify();
@@ -161,9 +194,10 @@ class WellnessViewModel extends ChangeNotifier {
       _checkIns = await _repository.simulateBurnout();
       _latestInsight = BehavioralAnalyzer.buildOfflineInsight(_checkIns);
       _feedbackTitle = 'Cenário de Alerta de Exaustão ativado!';
-      _feedbackMessage = 'Explore as abas Análise IA e Autocuidado para ver como o PulseCare reage preventivamente.';
+      _feedbackMessage =
+          'Explore as abas Análise IA e Autocuidado para ver como o PulseCare reage preventivamente.';
     } catch (error) {
-      _errorMessage = 'Erro ao simular cenário: $error';
+      _errorMessage = AppErrorTranslator.toPtBr(error);
     } finally {
       _isLoading = false;
       _safeNotify();
@@ -181,7 +215,7 @@ class WellnessViewModel extends ChangeNotifier {
       _checkIns = await _repository.restoreDemoBaseline();
       _latestInsight = BehavioralAnalyzer.buildOfflineInsight(_checkIns);
     } catch (error) {
-      _errorMessage = 'Erro ao restaurar dados base: $error';
+      _errorMessage = AppErrorTranslator.toPtBr(error);
     } finally {
       _isLoading = false;
       _safeNotify();

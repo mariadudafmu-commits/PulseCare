@@ -44,7 +44,7 @@ class _TrendChartState extends State<TrendChart> {
               children: [
                 const Expanded(
                   child: Text(
-                    'Evolução: Estresse vs. Sono',
+                    'Evolução: Estresse, Ansiedade e Sono',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
@@ -121,6 +121,10 @@ class _TrendChartState extends State<TrendChart> {
                       label: 'Estresse (1-10)',
                     ),
                     _LegendDot(
+                      color: AppTheme.anxietySeries,
+                      label: 'Ansiedade (1-10)',
+                    ),
+                    _LegendDot(
                       color: AppTheme.sleepSeries,
                       label: 'Sono (horas)',
                     ),
@@ -142,7 +146,7 @@ class _TrendChartState extends State<TrendChart> {
                 child: Text(
                   selectedEntry == null
                       ? 'Toque em um ponto do gráfico para ver detalhes do dia.'
-                      : '${selectedEntry.formattedDate} — Humor: ${selectedEntry.moodEmoji} ${selectedEntry.moodLabel} | Sono: ${selectedEntry.sleepHours.toStringAsFixed(1)}h | Estresse: ${selectedEntry.stressLevel}/10',
+                      : '${selectedEntry.formattedDate} — Humor: ${selectedEntry.moodEmoji} ${selectedEntry.moodLabel} | ${selectedEntry.sleepLogged ? 'Sono: ${selectedEntry.sleepHours.toStringAsFixed(1)}h' : 'Sono já registrado no dia'} | Estresse: ${selectedEntry.stressLevel}/10 | Ansiedade: ${selectedEntry.anxietyLevel}/10',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 12,
@@ -229,8 +233,8 @@ class _StressSleepChartPainter extends CustomPainter {
       ..color = const Color(0xFFEDE4FF)
       ..strokeWidth = 1;
 
-    for (var v = 0; v <= 10; v += 2) {
-      final y = padT + plotH - (v / 10) * plotH;
+    for (var v = 0; v <= 12; v += 3) {
+      final y = padT + plotH - (v / 12) * plotH;
       canvas.drawLine(Offset(padL, y), Offset(size.width - padR, y), gridPaint);
 
       final tp = TextPainter(
@@ -246,6 +250,7 @@ class _StressSleepChartPainter extends CustomPainter {
     final count = entries.length;
     final sleepPoints = <Offset>[];
     final stressPoints = <Offset>[];
+    final anxietyPoints = <Offset>[];
 
     for (var i = 0; i < count; i++) {
       final entry = entries[i];
@@ -253,12 +258,15 @@ class _StressSleepChartPainter extends CustomPainter {
           ? padL + plotW / 2
           : padL + (i / (count - 1)) * plotW;
       final ySleep =
-          padT + plotH - (entry.sleepHours.clamp(0, 10) / 10) * plotH;
+          padT + plotH - (entry.sleepHours.clamp(0, 12) / 12) * plotH;
       final yStress =
-          padT + plotH - (entry.stressLevel.clamp(0, 10) / 10) * plotH;
+          padT + plotH - (entry.stressLevel.clamp(0, 12) / 12) * plotH;
+      final yAnxiety =
+          padT + plotH - (entry.anxietyLevel.clamp(0, 12) / 12) * plotH;
 
       sleepPoints.add(Offset(x, ySleep));
       stressPoints.add(Offset(x, yStress));
+      anxietyPoints.add(Offset(x, yAnxiety));
 
       if (selectedIndex == i) {
         final highlightPaint = Paint()
@@ -291,12 +299,14 @@ class _StressSleepChartPainter extends CustomPainter {
     }
 
     _drawLine(canvas, sleepPoints, AppTheme.sleepSeries);
+    _drawLine(canvas, anxietyPoints, AppTheme.anxietySeries);
     _drawLine(canvas, stressPoints, AppTheme.stressSeries);
 
     for (var i = 0; i < count; i++) {
       final isSelected = selectedIndex == i;
       final radius = isSelected ? 6.0 : 4.5;
       _drawDot(canvas, sleepPoints[i], AppTheme.sleepSeries, radius);
+      _drawDot(canvas, anxietyPoints[i], AppTheme.anxietySeries, radius);
       _drawDot(canvas, stressPoints[i], AppTheme.stressSeries, radius);
     }
   }

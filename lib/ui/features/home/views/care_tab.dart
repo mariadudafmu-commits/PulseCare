@@ -6,6 +6,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../domain/models/ai_insight.dart';
 import '../../../core/theme/app_theme.dart';
 import '../view_models/wellness_view_model.dart';
+import '../widgets/cyclic_sigh_card.dart';
+import '../widgets/grounding_card.dart';
 
 enum _BreathMode { focus444, calm478 }
 
@@ -195,6 +197,9 @@ class _CareTabState extends State<CareTab> {
   }
 
   String _dailyRecommendationText(int riskScore, AiInsight? insight) {
+    final latest = widget.viewModel.checkIns.isNotEmpty
+        ? widget.viewModel.checkIns.first
+        : null;
     if (insight != null &&
         !insight.isLocalFallback &&
         insight.recommendations.isNotEmpty) {
@@ -203,6 +208,9 @@ class _CareTabState extends State<CareTab> {
     }
     if (riskScore >= 65) {
       return 'Seu índice preventivo está em Alerta de Exaustão ($riskScore%). Hoje, priorize a Respiração Calma 4-7-8 por 3 ciclos antes de dormir e evite telas 30 minutos antes de deitar.';
+    }
+    if (latest != null && latest.anxietyLevel >= 7) {
+      return 'Sua ansiedade está elevada hoje (${latest.anxietyLevel}/10). Comece pelo Suspiro Cíclico (2 min) e, se a mente continuar acelerada, faça a Ancoragem 5-4-3-2-1 logo abaixo.';
     }
     if (riskScore >= 42) {
       return 'Seu índice está em Atenção Moderada ($riskScore%). Faça uma Pausa Ativa de 2 Minutos entre blocos de estudo e trabalho para aliviar a tensão muscular.';
@@ -214,6 +222,16 @@ class _CareTabState extends State<CareTab> {
   Widget build(BuildContext context) {
     final summary = widget.viewModel.summary;
     final insight = widget.viewModel.latestInsight;
+    final latest = widget.viewModel.checkIns.isNotEmpty
+        ? widget.viewModel.checkIns.first
+        : null;
+    final anxietyFocus =
+        latest != null &&
+        (latest.anxietyLevel >= 7 ||
+            (latest.anxietyLevel >= 5 &&
+                latest.tags.any(
+                  (t) => t.contains('Reunião') || t.contains('Provas'),
+                )));
     final riskScore = (insight != null && !insight.isLocalFallback)
         ? insight.riskScore
         : summary.riskScore;
@@ -294,7 +312,15 @@ class _CareTabState extends State<CareTab> {
           ),
           const SizedBox(height: 14),
 
-          // 2. Guided Breathing Card (4-4-4 & 4-7-8)
+          // 2. Cyclic Sighing Card
+          CyclicSighCard(highlighted: anxietyFocus),
+          const SizedBox(height: 14),
+
+          // 3. 5-4-3-2-1 Sensory Grounding Card
+          GroundingCard(highlighted: anxietyFocus),
+          const SizedBox(height: 14),
+
+          // 4. Guided Breathing Card (4-4-4 & 4-7-8)
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),

@@ -19,6 +19,7 @@ class AppTheme {
 
   static const Color sleepSeries = Color(0xFF8B6CE8);
   static const Color stressSeries = Color(0xFFEF4444);
+  static const Color anxietySeries = Color(0xFFF59E0B);
 
   // Semantic Risk Colors
   static const Color lowRisk = Color(0xFF10B981);
@@ -88,6 +89,24 @@ class AppTheme {
     if (stress <= 3) return 'Baixo';
     if (stress <= 6) return 'Moderado';
     return 'Elevado';
+  }
+
+  static Color anxietyBadgeBg(int anxiety) {
+    if (anxiety <= 3) return lowRiskBg;
+    if (anxiety <= 6) return moderateRiskBg;
+    return highRiskBg;
+  }
+
+  static Color anxietyBadgeFg(int anxiety) {
+    if (anxiety <= 3) return lowRiskFg;
+    if (anxiety <= 6) return moderateRiskFg;
+    return highRiskFg;
+  }
+
+  static String anxietyBadgeLabel(int anxiety) {
+    if (anxiety <= 3) return 'Calmo';
+    if (anxiety <= 6) return 'Moderada';
+    return 'Elevada';
   }
 
   static ThemeData light() {

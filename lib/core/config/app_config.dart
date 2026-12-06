@@ -3,6 +3,8 @@
 class AppConfig {
   const AppConfig._();
 
+  static const String authRedirectUrl = 'io.pulsecare.app://login-callback';
+
   static const String supabaseUrl = String.fromEnvironment('SUPABASE_URL');
   static const String _publishableKey = String.fromEnvironment(
     'SUPABASE_PUBLISHABLE_KEY',
